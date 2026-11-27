@@ -434,9 +434,9 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
 
   if (isBaseline) {
     passConfigs = [
-      { id: 'layer-1-primary', label: '1 - Primary Hatch', angleDeg: baseAng, pitchPx, octaveThresholds: [0.80], stepPx: 0.7, minLenPx },
-      { id: 'layer-2-cross', label: '2 - Cross Hatch', angleDeg: baseAng + crossAngleDeg, pitchPx: pitchPx * 1.05, octaveThresholds: [0.48], stepPx: 0.7, minLenPx },
-      { id: 'layer-3-shadow', label: '3 - Core Shadow', angleDeg: baseAng - crossAngleDeg, pitchPx: pitchPx * 1.10, octaveThresholds: [0.22], stepPx: 0.75, minLenPx }
+      { id: 'layer-1-primary', label: '1 - Primary Hatch', angleDeg: baseAng, pitchPx, octaveThresholds: [0.80], stepPx: 0.95, minLenPx },
+      { id: 'layer-2-cross', label: '2 - Cross Hatch', angleDeg: baseAng + crossAngleDeg, pitchPx: pitchPx * 1.05, octaveThresholds: [0.48], stepPx: 0.95, minLenPx },
+      { id: 'layer-3-shadow', label: '3 - Core Shadow', angleDeg: baseAng - crossAngleDeg, pitchPx: pitchPx * 1.10, octaveThresholds: [0.22], stepPx: 1.0, minLenPx }
     ];
   } else {
     const rDisp = isRelief ? (pitchMm * 7.6) / pxToMm : 0;
@@ -455,7 +455,7 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
         reliefDispPx: rDisp,
         dashFeatherBand: dashBand,
         dashPeriodPx: dashPer,
-        stepPx: 0.60,
+        stepPx: 0.90,
         minLenPx
       },
       {
@@ -468,7 +468,7 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
         waveLenPx: waveLenPx * 1.08,
         wavePhaseStep: isWavy ? -0.035 : 0,
         reliefDispPx: rDisp * 0.72,
-        stepPx: 0.62,
+        stepPx: 0.92,
         minLenPx
       },
       {
@@ -481,7 +481,7 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
         waveLenPx: waveLenPx * 1.16,
         wavePhaseStep: isWavy ? 0.025 : 0,
         reliefDispPx: rDisp * 0.45,
-        stepPx: 0.70,
+        stepPx: 1.0,
         minLenPx: minLenPx * 1.08
       },
       {
@@ -492,7 +492,7 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
         octaveThresholds: [0.10],
         waveAmpPx: isWavy ? waveAmpPx * 0.45 : 0,
         waveLenPx: waveLenPx * 1.25,
-        stepPx: 0.78,
+        stepPx: 1.05,
         minLenPx: minLenPx * 1.15
       }
     ];

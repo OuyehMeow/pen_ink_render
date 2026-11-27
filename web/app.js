@@ -1,4 +1,4 @@
-import { WORKFLOW_PRESETS } from './engraving_core.js';
+import { WORKFLOW_PRESETS, generateEngraving, buildInkscapeSvg } from './engraving_core.js';
 
 const INCH_TO_MM = 25.4;
 
@@ -41,7 +41,16 @@ const progressText = document.getElementById('progressText');
 const progressFill = document.getElementById('progressFill');
 const toastEl = document.getElementById('toast');
 
-const worker = new Worker('./worker.js', { type: 'module' });
+let worker = null;
+let workerAlive = false;
+try {
+  worker = new Worker('./worker.js', { type: 'module' });
+  workerAlive = true;
+} catch (_) {
+  worker = null;
+  workerAlive = false;
+}
+
 let activeJobId = 0;
 let scheduleTimer = null;
 
@@ -55,7 +64,7 @@ function showToast(msg) {
 // ---------------- Procedural Built-in Test Samples ----------------
 
 function buildSampleCanvas(kind) {
-  const w = 720, h = 900;
+  const w = 480, h = 600;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -71,7 +80,6 @@ function buildSampleCanvas(kind) {
       let lum = 0.98;
 
       if (kind === 'sphere') {
-        // Studio white backdrop with sculpted plaster sphere + ground cast shadow
         const sx = nx / 0.68;
         const sy = (ny + 0.08) / 0.56;
         const r2 = sx * sx + sy * sy;
@@ -91,7 +99,6 @@ function buildSampleCanvas(kind) {
           lum = 0.08 + 0.78 * Math.pow(diff, 0.88) + bounce + spec;
         }
       } else {
-        // Ornate carved rosette medallion relief on white paper
         const rx = nx / 0.76;
         const ry = ny / 0.62;
         const r = Math.hypot(rx, ry);
@@ -104,7 +111,6 @@ function buildSampleCanvas(kind) {
             const petalWave = r < 0.62 ? (0.5 + 0.4 * Math.cos(ang * 12) * Math.sin((r / 0.62) * Math.PI)) : 0;
             const centerDome = r < 0.26 ? Math.sqrt(Math.max(0, 1 - (r / 0.26) ** 2)) * 0.95 : 0;
             const hVal = Math.max(outerRing, beadRing, petalWave * 0.75, centerDome);
-            // Finite-difference relief shading
             const dr = 0.012;
             const r2 = r + dr;
             const o2 = Math.exp(-((r2 - 0.84) ** 2) / 0.008) * 0.55;
@@ -161,8 +167,7 @@ function prepareWorkingImage() {
 
   const cw = x1 - x0 + 1;
   const ch = y1 - y0 + 1;
-  // Normalize working resolution to ~900px on longest side (crisp sub-pixel precision, fast worker)
-  const targetMax = 940;
+  const targetMax = 720;
   const scale = cw >= ch ? targetMax / cw : targetMax / ch;
   const outW = Math.max(120, Math.round(cw * Math.min(2.0, scale)));
   const outH = Math.max(120, Math.round(ch * Math.min(2.0, scale)));
@@ -190,11 +195,37 @@ function prepareWorkingImage() {
   syncSizeInputsFromWidth();
 }
 
-// ---------------- Worker Orchestration ----------------
+// ---------------- Worker Orchestration (with Automatic Main-Thread Fallback) ----------------
 
 function scheduleGenerate(delayMs = 90) {
   clearTimeout(scheduleTimer);
   scheduleTimer = setTimeout(triggerGenerate, delayMs);
+}
+
+function handleGenerationResult(result) {
+  progressOverlay.classList.remove('visible');
+  state.lastResult = result;
+  const ids = new Set(result.layers.map(l => l.id));
+  if (state.visibleLayers.size === 0 || [...state.visibleLayers].every(id => !ids.has(id))) {
+    state.visibleLayers = new Set(ids);
+  }
+  renderLayerChecklist(result.layers);
+  updateTelemetry(result);
+  updateVpypeSnippet(result);
+  renderPreviewCanvas();
+}
+
+function runMainThreadFallback(jobId, config) {
+  setTimeout(() => {
+    if (jobId !== activeJobId) return;
+    try {
+      const result = generateEngraving(state.workGray, state.workW, state.workH, config);
+      if (jobId === activeJobId) handleGenerationResult(result);
+    } catch (err) {
+      progressOverlay.classList.remove('visible');
+      showToast(`生成出错: ${err.message || err}`);
+    }
+  }, 16);
 }
 
 function triggerGenerate() {
@@ -205,67 +236,60 @@ function triggerGenerate() {
   progressText.textContent = '正在计算矢量曲线…';
   progressFill.style.width = '6%';
 
-  // Copy buffer for zero-copy transfer
-  const copy = new Uint8Array(state.workGray);
-  worker.postMessage(
-    {
-      type: 'generate',
-      jobId,
-      payload: {
-        grayBuffer: copy.buffer,
-        width: state.workW,
-        height: state.workH,
-        config: {
-          preset: state.preset,
-          subjectWidthMm: state.subjectWidthMm,
-          marginMm: state.marginMm,
-          pitchMm: state.pitchMm,
-          nibMm: state.nibMm,
-          crossAngleDeg: state.crossAngleDeg,
-          waveAmpMm: state.waveAmpMm,
-          whitePoint: state.whitePoint,
-          usmAmount: state.usmAmount,
-          minStrokeMm: state.minStrokeMm,
-          sortPaths: state.sortPaths
-        }
-      }
-    },
-    [copy.buffer]
-  );
+  const config = {
+    preset: state.preset,
+    subjectWidthMm: state.subjectWidthMm,
+    marginMm: state.marginMm,
+    pitchMm: state.pitchMm,
+    nibMm: state.nibMm,
+    crossAngleDeg: state.crossAngleDeg,
+    waveAmpMm: state.waveAmpMm,
+    whitePoint: state.whitePoint,
+    usmAmount: state.usmAmount,
+    minStrokeMm: state.minStrokeMm,
+    sortPaths: state.sortPaths
+  };
+
+  if (worker && workerAlive) {
+    const copy = new Uint8Array(state.workGray);
+    worker.postMessage(
+      { type: 'generate', jobId, payload: { grayBuffer: copy.buffer, width: state.workW, height: state.workH, config } },
+      [copy.buffer]
+    );
+  } else {
+    runMainThreadFallback(jobId, config);
+  }
 }
 
-worker.onmessage = (e) => {
-  const msg = e.data;
-  if (msg.type === 'progress') {
-    if (msg.jobId !== activeJobId) return;
-    progressText.textContent = msg.stage;
-    progressFill.style.width = `${Math.round(msg.progress * 100)}%`;
-  } else if (msg.type === 'done') {
-    if (msg.jobId !== activeJobId) return;
-    progressOverlay.classList.remove('visible');
-    state.lastResult = msg.result;
-    // Keep layer toggles synced
-    const ids = new Set(msg.result.layers.map(l => l.id));
-    if (state.visibleLayers.size === 0 || [...state.visibleLayers].every(id => !ids.has(id))) {
-      state.visibleLayers = new Set(ids);
+if (worker) {
+  worker.onerror = () => {
+    // Gracefully fall back to main thread if Worker fails under file:// or strict CSP
+    workerAlive = false;
+    triggerGenerate();
+  };
+  worker.onmessage = (e) => {
+    const msg = e.data;
+    if (msg.type === 'progress') {
+      if (msg.jobId !== activeJobId) return;
+      progressText.textContent = msg.stage;
+      progressFill.style.width = `${Math.round(msg.progress * 100)}%`;
+    } else if (msg.type === 'done') {
+      if (msg.jobId !== activeJobId) return;
+      handleGenerationResult(msg.result);
+    } else if (msg.type === 'svg_ready') {
+      const svgText = msg.svg;
+      if (pendingSvgAction === 'download') {
+        downloadSvgFile(svgText);
+      } else if (pendingSvgAction === 'server') {
+        saveSvgToServer(svgText);
+      }
+      pendingSvgAction = null;
+    } else if (msg.type === 'error') {
+      progressOverlay.classList.remove('visible');
+      showToast(`生成出错: ${msg.message}`);
     }
-    renderLayerChecklist(msg.result.layers);
-    updateTelemetry(msg.result);
-    updateVpypeSnippet(msg.result);
-    renderPreviewCanvas();
-  } else if (msg.type === 'svg_ready') {
-    const svgText = msg.svg;
-    if (pendingSvgAction === 'download') {
-      downloadSvgFile(svgText);
-    } else if (pendingSvgAction === 'server') {
-      saveSvgToServer(svgText);
-    }
-    pendingSvgAction = null;
-  } else if (msg.type === 'error') {
-    progressOverlay.classList.remove('visible');
-    showToast(`生成出错: ${msg.message}`);
-  }
-};
+  };
+}
 
 // ---------------- Crisp Vector Canvas Preview Renderer ----------------
 
@@ -543,15 +567,21 @@ let pendingSvgAction = null;
 
 function requestSvgExport(action) {
   if (!state.lastResult) return;
-  pendingSvgAction = action;
-  worker.postMessage({
-    type: 'export_svg',
-    jobId: activeJobId,
-    payload: {
-      result: state.lastResult,
-      visibleIds: [...state.visibleLayers]
-    }
-  });
+  if (worker && workerAlive) {
+    pendingSvgAction = action;
+    worker.postMessage({
+      type: 'export_svg',
+      jobId: activeJobId,
+      payload: {
+        result: state.lastResult,
+        visibleIds: [...state.visibleLayers]
+      }
+    });
+  } else {
+    const svgText = buildInkscapeSvg(state.lastResult, state.visibleLayers);
+    if (action === 'download') downloadSvgFile(svgText);
+    else if (action === 'server') saveSvgToServer(svgText);
+  }
 }
 
 function downloadSvgFile(svgText) {

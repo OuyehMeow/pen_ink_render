@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>钢笔雕刻与交叉排线 SVG 工坊 — Engraving Plotter Studio</title>
+  <meta name="description" content="将照片转换为纯单线固定笔宽的铜版雕刻与交叉排线矢量 SVG，精准控制主体物理尺寸、画笔粗细与网格疏密，原生兼容 Inkscape 与 vpype 绘图仪工作流。" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Engraving Plotter Studio</h1>
+      <span class="version-tag">v0.1.0 · Inkscape / vpype SVG</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnSampleSphere" class="btn btn-sm" type="button">内置球体样本</button>
+      <button id="btnSampleRelief" class="btn btn-sm" type="button">内置浮雕样本</button>
+      <button id="btnDownloadTop" class="btn btn-primary" type="button">导出 Inkscape SVG</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Visual Drafting Stage -->
+    <section class="stage-pane" aria-label="矢量雕刻画布预览">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <button class="btn-chip zoom-btn active" data-zoom="fit" type="button">适应</button>
+          <button class="btn-chip zoom-btn" data-zoom="1" type="button">100%</button>
+          <button class="btn-chip zoom-btn" data-zoom="2" type="button">200%</button>
+          <button class="btn-chip zoom-btn" data-zoom="3" type="button">300%</button>
+          <button id="btnResetPan" class="btn-chip" type="button">居中</button>
+        </div>
+        <div class="toolbar-group">
+          <label class="toggle-inline">
+            <input id="chkUnderlay" type="checkbox" />
+            <span>原图叠底</span>
+          </label>
+          <label class="toggle-inline">
+            <input id="chkTravel" type="checkbox" />
+            <span>抬笔空行程</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="canvasFrame" class="canvas-frame" title="可拖放图片至此，放大后可拖拽平移">
+        <canvas id="previewCanvas"></canvas>
+        <div id="progressOverlay" class="progress-overlay" role="status" aria-live="polite">
+          <span id="progressText">正在生成矢量曲线…</span>
+          <div class="progress-bar-track">
+            <div id="progressFill" class="progress-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="telemetry-bar" aria-label="绘图仪参数统计">
+        <div class="metric-box">
+          <div class="metric-label">主体物理尺寸</div>
+          <div id="statSubject" class="metric-value">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">SVG 画幅 (含边距)</div>
+          <div id="statCanvas" class="metric-value">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">矢量路径数</div>
+          <div id="statPaths" class="metric-value">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">落笔 / 空行程</div>
+          <div id="statDistance" class="metric-value">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">预估绘图耗时</div>
+          <div id="statTime" class="metric-value">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Precision Instrument Panel -->
+    <aside class="sidebar" aria-label="工艺与物理参数设置">
+      <!-- 1. Input Image -->
+      <section class="section">
+        <h2 class="section-title">
+          <span>1. 输入图像</span>
+          <label class="toggle-inline" style="padding:0; font-weight:500; text-transform:none;">
+            <input id="chkAutoCrop" type="checkbox" checked />
+            <span>自动裁去白边</span>
+          </label>
+        </h2>
+        <label id="dropzone" class="dropzone" for="fileInput">
+          <div class="dropzone-info">
+            <div id="fileName" class="dropzone-name">点击选择或拖入图片</div>
+            <div id="fileMeta" class="dropzone-meta">支持 JPG / PNG / WebP（本地纯浏览器运算）</div>
+          </div>
+          <span class="btn btn-sm">选择文件</span>
+          <input id="fileInput" type="file" accept="image/*" hidden />
+        </label>
+      </section>
+
+      <!-- 2. Four Packaged Workflows -->
+      <section class="section">
+        <h2 class="section-title"><span>2. 选择雕刻工艺（无 Swell 单线）</span></h2>
+        <div id="workflowList" class="workflow-list" role="radiogroup" aria-label="雕刻工艺方案"></div>
+      </section>
+
+      <!-- 3. Subject Physical Size, Nib Width & Grid Pitch -->
+      <section class="section">
+        <h2 class="section-title">
+          <span>3. 主体尺寸 · 画笔粗细 · 网格疏密</span>
+          <div class="unit-switch" role="group" aria-label="物理单位">
+            <button id="unitIn" class="active" type="button">inch</button>
+            <button id="unitMm" type="button">mm</button>
+          </div>
+        </h2>
+
+        <div class="chip-row" aria-label="常用主体尺寸预设">
+          <button class="btn-chip size-preset" data-w-in="4.0" data-h-in="6.0" type="button">4"×6"</button>
+          <button class="btn-chip size-preset" data-w-in="5.0" data-h-in="7.0" type="button">5"×7"</button>
+          <button class="btn-chip size-preset" data-w-mm="135" data-h-mm="190" type="button">A5 内框</button>
+          <button class="btn-chip size-preset" data-w-mm="180" data-h-mm="260" type="button">A4 内框</button>
+        </div>
+
+        <div class="input-row">
+          <label class="num-field">
+            <span id="lblWidth">主体宽度 (inch)</span>
+            <input id="inputWidth" type="number" step="0.1" min="0.5" max="600" value="4.25" />
+          </label>
+          <label class="num-field">
+            <span id="lblHeight">主体高度 (锁定比例)</span>
+            <input id="inputHeight" type="number" step="0.1" min="0.5" max="600" value="5.20" />
+          </label>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="rangeMargin">四边画幅留白 (Margin)</label>
+            <span id="valMargin" class="field-val">6.0 mm</span>
+          </div>
+          <input id="rangeMargin" type="range" min="0" max="25" step="1" value="6" />
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="rangeNib">画笔粗细 (Nib Width)</label>
+            <span id="valNib" class="field-val">0.20 mm</span>
+          </div>
+          <input id="rangeNib" type="range" min="0.10" max="0.80" step="0.01" value="0.20" />
+          <div class="chip-row">
+            <button class="btn-chip nib-chip" data-nib="0.15" type="button">0.15 (003)</button>
+            <button class="btn-chip nib-chip active" data-nib="0.20" type="button">0.20 (005)</button>
+            <button class="btn-chip nib-chip" data-nib="0.25" type="button">0.25 (01)</button>
+            <button class="btn-chip nib-chip" data-nib="0.35" type="button">0.35 (03)</button>
+            <button class="btn-chip nib-chip" data-nib="0.50" type="button">0.50 钢笔</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="rangePitch">网格疏密 (主线距 Pitch)</label>
+            <span id="valPitch" class="field-val">0.42 mm</span>
+          </div>
+          <input id="rangePitch" type="range" min="0.24" max="2.20" step="0.02" value="0.42" />
+          <div id="bleedBadge" class="bleed-badge ok">
+            <span id="bleedStatus">防渗墨状态：良好</span>
+            <span id="bleedRatio" style="font-family:var(--font-mono);">Pitch/Nib = 2.1×</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Layers & Advanced Tuning -->
+      <section class="section">
+        <h2 class="section-title"><span>4. 图层控制与进阶微调</span></h2>
+        <div id="layerChecklist" class="layer-grid"></div>
+
+        <details class="advanced-box">
+          <summary>展开进阶微调（白场去影 · 锐化 · 角度 · 波形 · 过滤）</summary>
+          <div class="advanced-body">
+            <div class="field">
+              <div class="field-head">
+                <label for="rangeWhitePoint">白场阈值（滤除背景浅灰投影）</label>
+                <span id="valWhitePoint" class="field-val">0.91</span>
+              </div>
+              <input id="rangeWhitePoint" type="range" min="0.78" max="1.00" step="0.01" value="0.91" />
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label for="rangeUsm">微浮雕锐化 (USM)</label>
+                <span id="valUsm" class="field-val">0.80</span>
+              </div>
+              <input id="rangeUsm" type="range" min="0.0" max="1.4" step="0.05" value="0.80" />
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label for="rangeCrossAngle">交叉菱形夹角</label>
+                <span id="valCrossAngle" class="field-val">48°</span>
+              </div>
+              <input id="rangeCrossAngle" type="range" min="30" max="90" step="2" value="48" />
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label for="rangeWaveAmp">波浪振幅 (仅 Wavy 工艺)</label>
+                <span id="valWaveAmp" class="field-val">0.85 mm</span>
+              </div>
+              <input id="rangeWaveAmp" type="range" min="0.0" max="2.5" step="0.05" value="0.85" />
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label for="rangeMinStroke">最短笔触过滤（减少抬笔）</label>
+                <span id="valMinStroke" class="field-val">0.25 mm</span>
+              </div>
+              <input id="rangeMinStroke" type="range" min="0.05" max="1.50" step="0.05" value="0.25" />
+            </div>
+            <label class="toggle-inline">
+              <input id="chkSortPaths" type="checkbox" checked />
+              <span>启用近邻路径排序（显著缩短抬笔空行程）</span>
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <!-- 5. Export & vpype Command -->
+      <section class="section">
+        <h2 class="section-title"><span>5. 导出 SVG 与 vpype 联用</span></h2>
+        <div class="export-actions">
+          <button id="btnDownloadSvg" class="btn btn-primary" type="button">下载 Inkscape 分层 SVG</button>
+          <button id="btnSaveServer" class="btn" type="button" style="display:none;">保存 SVG 到 NAS / 本地目录</button>
+          <button id="btnCopyVpype" class="btn btn-sm" type="button">复制推荐 vpype 预处理命令</button>
+        </div>
+        <div id="vpypeSnippet" class="vpype-box"></div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

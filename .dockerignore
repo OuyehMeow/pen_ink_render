@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+local_data
+data
+output
+cache
+docs
+src
+*.md
+*.jpg
+*.png
+*.svg

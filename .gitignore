@@ -1,0 +1,35 @@
+# Method in the Cloud, Data at Local
+data/
+local_data/
+datasets/
+cache/
+state/
+output/
+exports/
+*.local.*
+.env
+.env.*
+!.env.example
+
+# Media & binary/generated assets (never commit raw images or exported plotter SVGs)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.tif
+*.tiff
+*.psd
+*.psb
+*.raw
+*.dng
+*.mp4
+*.mov
+*.wav
+*.pdf
+*.svg
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

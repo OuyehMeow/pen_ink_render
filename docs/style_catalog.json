@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "topic": "Pen and Ink Drawing (钢笔画) Style Reference Catalog",
+  "local_data_root": "/home/antigravity/pen_ink_references/styles",
+  "technique_reference_sheet": {
+    "id": "00_stroke_techniques_grid",
+    "title_zh": "六大核心钢笔笔触与明暗技法球体对照卡",
+    "title_en": "Six Fundamental Pen & Ink Rendering Techniques",
+    "filename": "00_stroke_techniques_grid.jpg",
+    "techniques": [
+      { "position": "top-left", "name_zh": "平行排线", "name_en": "Parallel Hatching" },
+      { "position": "top-center", "name_zh": "交叉排线", "name_en": "Cross-Hatching" },
+      { "position": "top-right", "name_zh": "轮廓排线", "name_en": "Contour Hatching" },
+      { "position": "bottom-left", "name_zh": "点画法", "name_en": "Stippling" },
+      { "position": "bottom-center", "name_zh": "乱线与涂鸦肌理", "name_en": "Scumbling / Scribbling" },
+      { "position": "bottom-right", "name_zh": "实黑块面与高反差留白", "name_en": "Solid Black & Negative Space" }
+    ]
+  },
+  "styles": [
+    {
+      "id": "01_engraving_crosshatch",
+      "name_zh": "古典雕刻排线与写实明暗风格",
+      "name_en": "Classic Engraving & Cross-Hatching",
+      "filename": "01_engraving_crosshatch.jpg",
+      "era": "Renaissance – Early 20th Century – Contemporary Realism",
+      "key_techniques": ["parallel hatching", "multi-angle cross-hatching", "wood-engraving rhythm"],
+      "typical_tools": ["dip pen (G-nib / crowquill)", "fine fountain pen", "India ink", "heavy cotton paper"],
+      "representative_artists": ["Albrecht Dürer", "Franklin Booth", "Edward Gorey", "杨雨堂", "雷世平"],
+      "visual_traits": "深沉厚重的黑白层级、规律有序的排线节奏、宛如铜版画或木口木刻的古典空间纵深感"
+    },
+    {
+      "id": "02_stippling_botanical",
+      "name_zh": "点画法与博物志精细风格",
+      "name_en": "Stippling & Natural History / Botanical Illustration",
+      "filename": "02_stippling_botanical.jpg",
+      "era": "16th Century (Campagnola) – Contemporary Scientific Illustration",
+      "key_techniques": ["stippling", "micro-dot density gradation", "clean crisp contour"],
+      "typical_tools": ["0.03–0.2mm fineliner / technical pen", "pigment archival ink", "Bristol smooth paper"],
+      "representative_artists": ["Giulio Campagnola", "Contemporary Botanical & Scientific Illustrators"],
+      "visual_traits": "极度克制理性、丝绒般平滑的点阵灰阶、大面积洁净留白与高度写实的生物肌理"
+    },
+    {
+      "id": "03_art_nouveau_decorative",
+      "name_zh": "新艺术黑白装饰风格",
+      "name_en": "Art Nouveau & High-Contrast Decorative Ink",
+      "filename": "03_art_nouveau_decorative.jpg",
+      "era": "Late 19th Century – Contemporary Graphic Illustration",
+      "key_techniques": ["stark solid black fills", "sinuous contour lines", "ornamental negative space", "dotted accents"],
+      "typical_tools": ["dip pen", "pointing brush for black fills", "archival black ink", "smooth illustration board"],
+      "representative_artists": ["Aubrey Beardsley"],
+      "visual_traits": "纯黑与纯白的极致二元对比、流动优雅的植物曲线装饰、高度平面化的现代视觉张力"
+    },
+    {
+      "id": "04_urban_line_wash",
+      "name_zh": "城市速写与钢笔淡彩风格",
+      "name_en": "Urban Sketching & Line-and-Wash",
+      "filename": "04_urban_line_wash.jpg",
+      "era": "20th–21st Century Global Urban Sketchers Movement",
+      "key_techniques": ["loose expressive linework", "waterproof ink contour", "transparent watercolor wash", "selective white space"],
+      "typical_tools": ["fountain pen / fude bent-nib pen", "waterproof pigment ink", "watercolor / markers", "300g cold-press watercolor paper"],
+      "representative_artists": ["夏克梁", "张枫", "Alex Hillkurtz", "Simone Ridyard", "Stephanie Bower", "Mattias Adolfsson"],
+      "visual_traits": "松弛自由的现场感、“墨不碍色、色不碍墨”的透气层次、富有烟火气的街景与建筑氛围"
+    },
+    {
+      "id": "05_chinese_baimiao_pen",
+      "name_zh": "新中式白描与钢笔山水风格",
+      "name_en": "Chinese Baimiao & Shan-Shui Pen Drawing",
+      "filename": "05_chinese_baimiao_pen.jpg",
+      "era": "Mid-20th Century – Contemporary Chinese Fine-Art Pen Drawing",
+      "key_techniques": ["calligraphic line weight modulation", "baimiao linear rhythm", "cunfa-inspired pen hatching", "liubai (poetic white space)"],
+      "typical_tools": ["fountain pen", "bent-nib calligraphy pen", "sketch paper or semi-sized paper"],
+      "representative_artists": ["顾炳鑫", "吴冠中", "郭航", "许雪琼", "陈荣", "刘振民"],
+      "visual_traits": "以线立骨、提按顿挫富有书法韵律、注重疏密对比与云雾留白，兼具东方诗意与现代硬笔锐度"
+    },
+    {
+      "id": "06_contemporary_surreal_ligne_claire",
+      "name_zh": "当代清晰线条与幻想叙事风格",
+      "name_en": "Contemporary Ligne Claire & Surreal Narrative Ink",
+      "filename": "06_contemporary_surreal_ligne_claire.jpg",
+      "era": "Late 20th Century – Contemporary Comics & Concept Art",
+      "key_techniques": ["clean uniform / subtly modulated line", "high-key 0–40% tonal range", "curvilinear perspective", "minimal parallel hatching"],
+      "typical_tools": ["flexible nib fountain pen", "technical fineliners", "brush pen", "smooth ivory paper"],
+      "representative_artists": ["Jean 'Moebius' Giraud", "Kim Jung Gi", "Kerby Rosanes", "Paul Heaston", "舒展", "王茅俨"],
+      "visual_traits": "高调通透的光感、精准大胆的广角透视与超现实叙事想象力，将漫画语言升华为独立架上视觉艺术"
+    }
+  ]
+}

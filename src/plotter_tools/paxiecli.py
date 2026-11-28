@@ -478,11 +478,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("ports", help="List available serial COM ports")
     sub.add_parser("info", help="Query GRBL version ($I), live status (?), and EEPROM settings ($$)")
     sub.add_parser("pen-up", help="Lift pen to z_up (default Z0.0)")
-    p_pd = sub.add_parser("pen-down", help="Lower pen to z_down (default Z2.6)")
+    p_pd = sub.add_parser("pen-down", help="Lower pen to z_down and hold via GRBL G4 dwell")
     p_pd.add_argument("--z-down", type=float, help="Pen-down Z height in mm (default from config)")
+    p_pd.add_argument("--hold", type=float, default=3.0, help="Seconds to hold pen down before releasing (default: 3.0)")
 
-    p_cyc = sub.add_parser("cycle", help="Test pen lift: lower pen, pause 0.6s, raise pen")
+    p_cyc = sub.add_parser("cycle", help="Test pen lift: lower pen, hold via G4 dwell, raise pen")
     p_cyc.add_argument("--z-down", type=float, help="Pen-down Z height in mm")
+    p_cyc.add_argument("--hold", type=float, default=1.5, help="Seconds to hold pen down (default: 1.5)")
 
     sub.add_parser("zero", help="Set current position as work origin (G92 X0.0 Y0.0 Z0)")
     sub.add_parser("go-home", help="Lift pen and return to work origin (X0 Y0)")
@@ -585,19 +587,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if args.cmd == "pen-down":
+            hold_s = max(0.1, float(args.hold))
+            print(f"Pen DOWN (Z={z_down:.2f} mm), holding energized for {hold_s:.1f} s (G4 dwell)...")
+            grbl.send_command("G92 Z0")
             grbl.send_command(f"G1G90 Z{z_down:.3f}F{z_speed}")
-            grbl.wait_idle()
-            print(f"Pen DOWN (Z={z_down:.3f} mm).")
+            grbl.send_command(f"G4 P{hold_s:.2f}", read_timeout=hold_s + 10.0)
+            grbl.wait_idle(timeout=hold_s + 10.0)
+            print("Hold complete (motors relaxed after $1 idle delay).")
             return 0
 
         if args.cmd == "cycle":
-            print(f"Cycling pen: Z{z_up:.2f} -> Z{z_down:.2f} -> Z{z_up:.2f} ...")
+            hold_s = max(0.1, float(args.hold))
+            print(f"Cycling pen: Z{z_up:.2f} -> Z{z_down:.2f} (hold {hold_s:.1f} s) -> Z{z_up:.2f} ...")
             grbl.send_command("G92 Z0")
             grbl.send_command(f"G1G90 Z{z_down:.3f}F{z_speed}")
-            grbl.wait_idle()
-            time.sleep(0.6)
+            grbl.send_command(f"G4 P{hold_s:.2f}", read_timeout=hold_s + 10.0)
             grbl.send_command(f"G1G90 Z{z_up:.3f}F{z_speed}")
-            grbl.wait_idle()
+            grbl.wait_idle(timeout=hold_s + 10.0)
             print("Cycle complete.")
             return 0
 
@@ -672,7 +678,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 raw,
                 dry_run=args.dry_run,
                 z_up=z_up,
-                z_down_override=args.z_down,
+                z_down_override=z_down,
                 no_zero=args.no_zero,
             )
             st = parse_gcode_stats(lines)

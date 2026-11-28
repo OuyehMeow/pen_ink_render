@@ -33,6 +33,8 @@ See [STARTUP_GUIDE.md](./STARTUP_GUIDE.md) for NAS migration and CLI batch instr
 
 ## Documentation
 
+- [AxiDraw SE/A3 Work Instructions (`vpype` + `axicli`)](./docs/axidraw_work_instructions.md)
+- [PaxieBot Work Instructions (`vpype` + `vpype-gcode` + `paxiecli`)](./docs/paxiebot_work_instructions.md)
 - [vpype + Inkscape 实战使用手册](./docs/vpype_and_inkscape_guide.md)
 - [钢笔画历史、风格与现当代画家调研](./docs/pen_and_ink_research.md)
 - [传统雕版、Photoshop 滤镜与 SVG 绘图仪架构分析](./docs/engraving_svg_plotter_research.md)

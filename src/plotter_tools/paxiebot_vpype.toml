@@ -1,0 +1,76 @@
+# PaxieBot (Kuixiang 4-motor stepper-Z GRBL 1.1) vpype-gcode profiles
+# Copy into %USERPROFILE%\.vpype.toml (Windows) or ~/.vpype.toml (macOS/Linux),
+# or pass with: vpype --config src/plotter_tools/paxiebot_vpype.toml ...
+#
+# Coordinate mapping (verified against KDraw AxesData.json LeftUp + revxy=true):
+#   Inkscape/SVG (x right, y down, top-left origin) -> Machine (X = -y, Y = +x)
+# Stepper Z pen lift:
+#   Pen UP   = Z0.0 (F5000)
+#   Pen DOWN = Z2.6 (F5000)  (override anytime with: paxiecli plot --z-down 2.4)
+
+# 1. Default fine pen-and-ink profile (zeros origin at current pen position)
+[gwrite.paxiebot]
+unit = "mm"
+document_start = """G92 X0.0 Y0.0 Z0
+G21
+G90
+F3000
+G1G90 Z0.0F5000
+"""
+segment_first = """G0 X{_y:.3f}Y{x:.3f}F6000
+G1G90 Z2.6F5000
+"""
+segment = "G1 X{_y:.3f}Y{x:.3f}F3000\n"
+line_end = "G1G90 Z0.0F5000\n"
+document_end = """G1G90 Z0.0F5000
+G90G0 X0Y0
+"""
+
+# 2. Layer 2+ profile for multi-pen plots (skips G92 so Layer 1 origin stays locked)
+[gwrite.paxiebot_layer]
+unit = "mm"
+document_start = """G21
+G90
+F3000
+G1G90 Z0.0F5000
+"""
+segment_first = """G0 X{_y:.3f}Y{x:.3f}F6000
+G1G90 Z2.6F5000
+"""
+segment = "G1 X{_y:.3f}Y{x:.3f}F3000\n"
+line_end = "G1G90 Z0.0F5000\n"
+document_end = """G1G90 Z0.0F5000
+G90G0 X0Y0
+"""
+
+# 3. Fast sketch / handwriting profile (matches KDraw F8000)
+[gwrite.paxiebot_fast]
+unit = "mm"
+document_start = """G92 X0.0 Y0.0 Z0
+G21
+G90
+F8000
+G1G90 Z0.0F5000
+"""
+segment_first = """G0 X{_y:.3f}Y{x:.3f}F8000
+G1G90 Z2.6F5000
+"""
+segment = "G1 X{_y:.3f}Y{x:.3f}F8000\n"
+line_end = "G1G90 Z0.0F5000\n"
+document_end = """G1G90 Z0.0F5000
+G90G0 X0Y0
+"""
+
+# 4. Dry-run / air-plot profile (Z stays at 0.0 mm)
+[gwrite.paxiebot_dry]
+unit = "mm"
+document_start = """G92 X0.0 Y0.0 Z0
+G21
+G90
+F6000
+G1G90 Z0.0F5000
+"""
+segment_first = "G0 X{_y:.3f}Y{x:.3f}F6000\n"
+segment = "G1 X{_y:.3f}Y{x:.3f}F6000\n"
+line_end = ""
+document_end = "G90G0 X0Y0\n"

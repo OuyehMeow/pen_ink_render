@@ -10,12 +10,12 @@ Standard Operating Procedure (SOP) for plotting Inkscape SVGs on **PaxieBot** (K
 
 | Component | Verified Value | Source |
 |---|---|---|
-| **Firmware / Protocol** | Standard plaintext **GRBL 1.1** (`\n` terminated) | Reverse-engineered `kdraw.jar` (`grbl.a`) |
-| **USB-Serial Interface** | **CH340**, `115200` baud, **8N1**, `RTS=True`, `DTR=True` | `CH340Driver.exe`, `JSSParams.json` (`COM6`) |
-| **Pen-Lift Mechanism** | **Stepper Z-axis** (4-motor, *not* servo `M3 S...`) | `Grbl.json` (`type: "Stepper"`) |
+| **Firmware / Protocol** | Standard plaintext **Grbl_ESP32 `1.3a`** (`\n` terminated, `$22=0`, `$1=25`) | Verified via `paxiecli.py info` (`Name=paixi`) |
+| **USB-Serial Interface** | **CH340**, `115200` baud, **8N1**, `RTS=True`, `DTR=True` | Auto-detected (`VID:PID=1A86:7523`, e.g. `COM4`) |
+| **Pen-Lift Mechanism** | **Stepper Z-axis** (4-motor, `$102=50` steps/mm, `$122=8000` accel) | `Grbl.json` (`type: "Stepper"`) |
 | **Pen Up / Pen Down** | **Up:** `G1G90 Z0.0F5000` / **Down:** `G1G90 Z2.6F5000` | `Grbl.json`, `Cached pages/*.gcode` |
-| **Origin (`LeftUp`)** | **Top-Left `(0, 0)`** via `G92 X0.0 Y0.0 Z0` at start | `settings.json` (`autoSetZero: true`) |
-| **Axis Mapping** | Page **Right (`+svg_x`)** → Machine **`+Y`**<br>Page **Down (`+svg_y`)** → Machine **`-X`** | `AxesData.json` (`revxy: true`, `LeftUp`) |
+| **Origin** | **Physical Top-Left `(0, 0)`** via `G92 X0.0 Y0.0 Z0` at start | Floating zero (`$20=0, $21=0, $22=0`) |
+| **Axis Mapping** | Page **Right (`+svg_x`)** → Machine **`+X` (Right)**<br>Page **Down (`+svg_y`)** → Machine **`+Y` (Down)** | Physically verified by jog test (no axis swap!) |
 | **Flow Control** | GRBL character-counting buffer (`100`-byte window) | `machine/f/b.class` (`grbl.a.e() == 100`) |
 
 ---
@@ -71,17 +71,17 @@ python C:\plotter\paxiecli.py ports
 python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py info
 
 :: 3. Verify physical axis directions with gentle 10 mm jogs
-python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py jog --dx -10
-::   -> Carriage should move 10 mm DOWN (toward you)
+python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py jog --dx 10
+::   -> Carriage should move 10 mm RIGHT
 
 python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py jog --dy 10
-::   -> Carriage should move 10 mm RIGHT
+::   -> Carriage should move 10 mm DOWN
 
 :: 4. Verify stepper Z pen lift (down 2.6 mm, pause, back up to 0.0 mm)
 python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py cycle
 ```
 
-*(If `$$` shows `$22=1`, your machine also supports hardware homing via `home`. Keep `$3` untouched so KDraw continues to work unchanged if you ever open it.)*
+*(Note: `$1=25` relaxes the motors 25 ms after stopping, so you can gently position the carriage by hand to the physical **Top-Left** corner whenever it is idle.)*
 
 ---
 
@@ -120,7 +120,7 @@ vpype read "C:\path\to\artwork.svg" -I C:\plotter\prep.vpy show --show-pen-up gw
   vpype read "C:\path\to\artwork.svg" ldelete --keep 2 -I C:\plotter\prep.vpy gwrite -p paxiebot_layer C:\plotter\layer2.gcode
   ```
 
-*(Available profiles in `.vpype.toml`: `paxiebot` = fine `F3000`, `paxiebot_layer` = Layer 2+ without `G92`, `paxiebot_fast` = KDraw `F8000`, `paxiebot_dry` = air-plot `Z0.0`.)*
+*(Available profiles in `.vpype.toml`: `paxiebot` = fine `F3000`, `paxiebot_layer` = Layer 2+ without `G92`, `paxiebot_fast` = KDraw `F8000`, `paxiebot_dry` = air-plot `Z0.0`, `paxiebot_rot90` = optional KDraw-style 90° rotated layout from top-right.)*
 
 ---
 
@@ -129,8 +129,8 @@ vpype read "C:\path\to\artwork.svg" -I C:\plotter\prep.vpy show --show-pen-up gw
 python C:\plotter\paxiecli.py preview C:\plotter\ready.gcode
 ```
 Verify:
-- `Machine X` is **`[-page_height, 0.00]` mm**
-- `Machine Y` is **`[0.00, +page_width]` mm**
+- `Machine X` is **`[0.00, +page_width]` mm** (fits inside PaxieBot's Left→Right X rail)
+- `Machine Y` is **`[0.00, +page_height]` mm** (fits inside PaxieBot's Top→Bottom Y rail)
 - `Machine Z` is **`[0.00, 2.60]` mm**
 
 ---

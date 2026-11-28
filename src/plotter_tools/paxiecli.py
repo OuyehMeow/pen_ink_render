@@ -5,9 +5,9 @@ paxiecli.py — Lightweight GRBL 1.1 CLI controller for PaxieBot (Kuixiang 4-mot
 Protocol verified by reverse-engineering KDraw (com.kenjoy.kenjoycnc.machine.grbl.a):
   - USB-Serial (CH340): 115200 baud, 8N1, RTS=True, DTR=True, LF (\n) line endings
   - Stepper Z pen lift: Z0.0 = pen UP, Z2.6 (configurable) = pen DOWN, F5000
-  - Coordinate mapping (LeftUp top-left origin, revxy=True):
-      Page Right (+svg_x) -> Machine +Y
-      Page Down  (+svg_y) -> Machine -X
+  - Coordinate mapping (physically verified, Top-Left origin):
+      Page Right (+svg_x) -> Machine +X (Right)
+      Page Down  (+svg_y) -> Machine +Y (Down)
   - Flow control: GRBL character-counting buffer (100-byte in-flight window) or --single-step
 """
 
@@ -188,8 +188,8 @@ def parse_gcode_stats(lines: Iterable[str]) -> Dict[str, Any]:
         "max_y": max_y,
         "min_z": min_z,
         "max_z": max_z,
-        "page_w_mm": max_y - min_y,
-        "page_h_mm": max_x - min_x,
+        "page_w_mm": max_x - min_x,
+        "page_h_mm": max_y - min_y,
         "draw_mm": draw_mm,
         "travel_mm": travel_mm,
         "est_seconds": est_seconds,
@@ -490,9 +490,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("unlock", help="Clear GRBL alarm lock ($X)")
     sub.add_parser("sleep", help="Lift pen and put GRBL motors to sleep ($SLP)")
 
-    p_jog = sub.add_parser("jog", help="Relative jog in mm (e.g., jog --dx -10 --dy 10)")
-    p_jog.add_argument("--dx", type=float, default=0.0, help="Relative machine X move in mm (negative = page down)")
-    p_jog.add_argument("--dy", type=float, default=0.0, help="Relative machine Y move in mm (positive = page right)")
+    p_jog = sub.add_parser("jog", help="Relative jog in mm (e.g., jog --dx 10 --dy 10)")
+    p_jog.add_argument("--dx", type=float, default=0.0, help="Relative machine X move in mm (positive = right, negative = left)")
+    p_jog.add_argument("--dy", type=float, default=0.0, help="Relative machine Y move in mm (positive = down, negative = up)")
     p_jog.add_argument("--dz", type=float, default=0.0, help="Relative machine Z move in mm (positive = pen down)")
     p_jog.add_argument("--speed", type=float, default=2000.0, help="Jog speed in mm/min (default: 2000)")
 
@@ -538,8 +538,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         st = parse_gcode_stats(raw)
         print(f"File:        {args.file}")
         print(f"Commands:    {st['cmd_lines']} lines | {st['strokes']} strokes | {st['z_moves']} Z moves")
-        print(f"Machine X:   [{st['min_x']:.2f}, {st['max_x']:.2f}] mm  (page height ~ {st['page_h_mm']:.2f} mm)")
-        print(f"Machine Y:   [{st['min_y']:.2f}, {st['max_y']:.2f}] mm  (page width  ~ {st['page_w_mm']:.2f} mm)")
+        print(f"Machine X:   [{st['min_x']:.2f}, {st['max_x']:.2f}] mm  (width  ~ {st['page_w_mm']:.2f} mm)")
+        print(f"Machine Y:   [{st['min_y']:.2f}, {st['max_y']:.2f}] mm  (height ~ {st['page_h_mm']:.2f} mm)")
         print(f"Machine Z:   [{st['min_z']:.2f}, {st['max_z']:.2f}] mm")
         print(f"Draw length: {st['draw_mm'] / 1000.0:.2f} m | Travel: {st['travel_mm'] / 1000.0:.2f} m")
         print(f"Est. time:   {_fmt_time(st['est_seconds'])} (nominal, excludes corner accel)")
@@ -641,11 +641,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "G21",
                 "G90",
                 f"G1G90 Z{z_up:.3f}F{z_speed}",
-                f"G0 X{st['max_x']:.3f}Y{st['min_y']:.3f}F{args.speed:.0f}",
+                f"G0 X{st['min_x']:.3f}Y{st['min_y']:.3f}F{args.speed:.0f}",
+                f"G1 X{st['max_x']:.3f}Y{st['min_y']:.3f}F{args.speed:.0f}",
                 f"G1 X{st['max_x']:.3f}Y{st['max_y']:.3f}F{args.speed:.0f}",
                 f"G1 X{st['min_x']:.3f}Y{st['max_y']:.3f}F{args.speed:.0f}",
                 f"G1 X{st['min_x']:.3f}Y{st['min_y']:.3f}F{args.speed:.0f}",
-                f"G1 X{st['max_x']:.3f}Y{st['min_y']:.3f}F{args.speed:.0f}",
                 "G90G0 X0Y0",
             ])
             grbl.stream_lines(box_lines, z_up=z_up, z_speed=z_speed, single_step=True, show_progress=False)

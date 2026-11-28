@@ -180,13 +180,13 @@ python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py plot C:\plotter\lay
   1. Sends GRBL **Feed Hold (`!`)** to decelerate cleanly without losing steps.
   2. Sends **Soft Reset (`0x18`)** to clear remaining queued XY moves.
   3. Unlocks (`$X`) and executes a **relative Z lift (`G91 G1 Z-...`)** so the pen lifts off the paper safely even though `0x18` cleared `G92`.
-  - *(Note: after an emergency stop, re-position to top-left and re-zero before starting a new plot.)*
+  - *(Note: after an emergency stop or `sleep`, run `python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py wake` to clear any `Hold`/`Alarm`/`Sleep` state back to `<Idle>`, then re-position to top-left and re-zero before starting a new plot.)*
 - **Normal completion:** The pen lifts to `Z0.0` and returns to `X0 Y0` (top-left of your paper).
 - **Disengage motors when done:**
   ```bat
   python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py sleep
   ```
-  Cap your pen immediately.
+  Cap your pen immediately. (To wake back up later: `python C:\plotter\paxiecli.py -f C:\plotter\paxiebot_conf.py wake`.)
 
 ---
 

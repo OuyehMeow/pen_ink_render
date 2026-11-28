@@ -489,6 +489,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("home", help="Run hardware homing cycle ($H) if limit switches are installed")
     sub.add_parser("unlock", help="Clear GRBL alarm lock ($X)")
     sub.add_parser("sleep", help="Lift pen and put GRBL motors to sleep ($SLP)")
+    sub.add_parser("reset", aliases=["wake"], help="Soft-reset (0x18) and unlock ($X) GRBL to wake from hold/alarm/sleep")
 
     p_jog = sub.add_parser("jog", help="Relative jog in mm (e.g., jog --dx 10 --dy 10)")
     p_jog.add_argument("--dx", type=float, default=0.0, help="Relative machine X move in mm (positive = right, negative = left)")
@@ -617,7 +618,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             grbl.send_command(f"G1G90 Z{z_up:.3f}F{z_speed}")
             grbl.wait_idle()
             grbl.send_command("$SLP")
-            print("Motors sleeping ($SLP). Send 'unlock' or soft-reset to wake.")
+            print("Motors sleeping ($SLP). Run 'paxiecli.py reset' (or 'wake') to wake up.")
+            return 0
+
+        if args.cmd in ("reset", "wake"):
+            grbl.write_raw(b"\x18")
+            time.sleep(0.6)
+            for _ in range(10):
+                if not grbl._readline():
+                    break
+            try:
+                grbl.send_command("$X", read_timeout=2.0)
+            except Exception:
+                pass
+            print(f"Reset & unlocked. Status: {grbl.query_status() or '(ready)'}")
             return 0
 
         if args.cmd == "jog":

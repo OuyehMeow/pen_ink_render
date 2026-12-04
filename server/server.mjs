@@ -9,7 +9,7 @@ const WEB_DIR = path.resolve(__dirname, '../web');
 const PORT = parseInt(process.env.PORT || '8000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_ROOT = path.resolve(process.env.ENGRAVING_DATA_DIR || process.env.DATA_ROOT || '/data');
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',

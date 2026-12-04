@@ -402,7 +402,9 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
     usmAmount = 0.8,
     gamma = 1.06,
     minStrokeMm = 0.25,
-    sortPaths = true
+    sortPaths = true,
+    baseAngleDeg = null,
+    singleAngleMode = false
   } = config;
 
   const subjectHeightMm = subjectWidthMm * (h / w);
@@ -429,10 +431,49 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
   });
 
   let passConfigs = [];
-  let useBezier = isWavy;
-  const baseAng = isBaseline ? -22 : isWavy ? (isRelief ? -10 : -14) : -18;
+  const useBezier = isWavy;
+  const defaultBaseAng = isBaseline ? -22 : isWavy ? (isRelief ? -10 : -14) : -18;
+  const baseAng = baseAngleDeg !== null && baseAngleDeg !== undefined ? baseAngleDeg : defaultBaseAng;
 
-  if (isBaseline) {
+  if (singleAngleMode) {
+    // Dedicated-angle CMYK plate mode: progressive octave density (4p -> 2p -> 1p) along this plate's
+    // unique screen angle (0/15/75/45°), plus gentle secondary cross ONLY in deepest >82% channel saturation.
+    const rDisp = isRelief ? (pitchMm * 6.5) / pxToMm : 0;
+    const dashBand = isRelief ? 0.05 : 0;
+    const dashPer = isRelief ? (pitchMm * 4.0) / pxToMm : 8;
+    passConfigs = [
+      {
+        id: 'layer-1-primary',
+        label: '1 - Dedicated Plate Octaves',
+        angleDeg: baseAng,
+        pitchPx,
+        // Smooth 4-octave ramp inside one channel angle: 4p (<0.91), 2p (<0.74), 1p (<0.52)
+        octaveThresholds: isBaseline ? [0.76, 0.42] : [0.91, 0.52, 0.74, 0.52],
+        waveAmpPx: isWavy ? waveAmpPx : 0,
+        waveLenPx,
+        wavePhaseStep: isWavy ? 0.04 : 0,
+        reliefDispPx: rDisp,
+        dashFeatherBand: dashBand,
+        dashPeriodPx: dashPer,
+        stepPx: 0.90,
+        minLenPx
+      },
+      {
+        id: 'layer-2-deep-sat',
+        label: '2 - Deep Saturation Accent',
+        angleDeg: baseAng + crossAngleDeg,
+        pitchPx: pitchPx * 1.18,
+        // Only fires when a single pure ink reaches heavy saturation (>74% ink, i.e. L < 0.26)
+        octaveThresholds: [0.26],
+        waveAmpPx: isWavy ? waveAmpPx * 0.7 : 0,
+        waveLenPx: waveLenPx * 1.1,
+        wavePhaseStep: isWavy ? -0.03 : 0,
+        reliefDispPx: rDisp * 0.5,
+        stepPx: 0.95,
+        minLenPx
+      }
+    ];
+  } else if (isBaseline) {
     passConfigs = [
       { id: 'layer-1-primary', label: '1 - Primary Hatch', angleDeg: baseAng, pitchPx, octaveThresholds: [0.80], stepPx: 0.95, minLenPx },
       { id: 'layer-2-cross', label: '2 - Cross Hatch', angleDeg: baseAng + crossAngleDeg, pitchPx: pitchPx * 1.05, octaveThresholds: [0.48], stepPx: 0.95, minLenPx },
@@ -534,7 +575,6 @@ export function generateEngraving(rawGray, w, h, config, onProgress) {
   }
 
   if (onProgress) onProgress(0.95, 'Finalizing telemetry…');
-  // Estimated AxiDraw V3 speed (~38 mm/s pen down, ~130 mm/s pen up, ~0.09s per pen lift)
   const estSeconds = Math.round(penDownMm / 38 + penUpMm / 130 + totalPaths * 0.09);
 
   return {
@@ -568,7 +608,237 @@ export function buildInkscapeSvg(result, visibleLayerIds = null) {
     if (visibleLayerIds && !visibleLayerIds.has(layer.id)) continue;
     if (!layer.pathsMm.length) continue;
     parts.push(
-      `  <g id="${layer.id}" inkscape:groupmode="layer" inkscape:label="${layer.label}" fill="none" stroke="#151412" stroke-width="${nibMm.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
+      `  <g id="${layer.id}" inkscape:groupmode="layer" inkscape:label="${layer.label}" fill="none" stroke="${layer.stroke || '#151412'}" stroke-width="${nibMm.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
+    );
+    for (let i = 0; i < layer.pathsMm.length; i++) {
+      parts.push(`    <path d="${polylineToSvgPathD(layer.pathsMm[i], useBezier)}"/>`);
+    }
+    parts.push(`  </g>`);
+  }
+  parts.push(`</svg>`);
+  return parts.join('\n');
+}
+
+// =========================================================================
+// Color Separation Scheme 1: CMYK 4-Plate Separation for Pen Plotters
+// =========================================================================
+
+// Physical plotting order: Lightest -> Darkest (prevents tip contamination!)
+export const CMYK_CHANNELS = [
+  { key: 'Y', id: 'cmyk-1-yellow',  label: '1 - Yellow (Y · 0°)',   angleDeg: 0,  stroke: '#f5c400', rgb: [250, 212, 18] },
+  { key: 'C', id: 'cmyk-2-cyan',    label: '2 - Cyan (C · 15°)',    angleDeg: 15, stroke: '#00a3e0', rgb: [12, 168, 224] },
+  { key: 'M', id: 'cmyk-3-magenta', label: '3 - Magenta (M · 75°)', angleDeg: 75, stroke: '#e11d74', rgb: [226, 36, 122] },
+  { key: 'K', id: 'cmyk-4-black',   label: '4 - Black (K · 45°)',   angleDeg: 45, stroke: '#151412', rgb: [26, 24, 22] }
+];
+
+/**
+ * Separates an RGBA (or RGB) pixel buffer into 4 plotter-calibrated grayscale plates
+ * (255 = pure white / no ink, 0 = 100% ink density) using parametric GCR + Black Start.
+ */
+export function separateRgbToCmyk(pixels, w, h, opts = {}) {
+  const {
+    channelsPerPixel = 4,
+    gcr = 0.85,
+    kStart = 0.05,
+    kGamma = 1.12,
+    minInkCutoff = 0.06,
+    multipliers = { C: 1.0, M: 1.0, Y: 1.12, K: 0.90 },
+    whiteClean = 0.94
+  } = opts;
+
+  const n = w * h;
+  const Y = new Uint8Array(n);
+  const C = new Uint8Array(n);
+  const M = new Uint8Array(n);
+  const K = new Uint8Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const off = i * channelsPerPixel;
+    const r = pixels[off] / 255.0;
+    const g = pixels[off + 1] / 255.0;
+    const b = pixels[off + 2] / 255.0;
+
+    // Clean near-white paper backdrop completely to 0 ink across all 4 plates
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const maxCh = Math.max(r, g, b);
+    const minCh = Math.min(r, g, b);
+    if (luma >= whiteClean && (maxCh - minCh) < 0.08) {
+      Y[i] = C[i] = M[i] = K[i] = 255;
+      continue;
+    }
+
+    const cRaw = 1 - r;
+    const mRaw = 1 - g;
+    const yRaw = 1 - b;
+    const grayComp = Math.min(cRaw, mRaw, yRaw);
+
+    // Skeleton Black / GCR generation
+    let kVal = 0;
+    if (grayComp > kStart && gcr > 0) {
+      const t = (grayComp - kStart) / Math.max(0.01, 1 - kStart);
+      kVal = gcr * Math.pow(t, kGamma);
+    }
+
+    // Remove replaced gray component from CMY (prevents muddy 3-color overlap & rainbow neutral shadows)
+    let cVal = Math.max(0, Math.min(1, (cRaw - kVal * 0.95) * (multipliers.C ?? 1.0)));
+    let mVal = Math.max(0, Math.min(1, (mRaw - kVal * 0.95) * (multipliers.M ?? 1.0)));
+    let yVal = Math.max(0, Math.min(1, (yRaw - kVal * 0.95) * (multipliers.Y ?? 1.12)));
+    let kOut = Math.max(0, Math.min(1, kVal * (multipliers.K ?? 0.90)));
+
+    // Suppress ultra-faint residual ink noise below minInkCutoff
+    if (cVal < minInkCutoff) cVal = 0;
+    if (mVal < minInkCutoff) mVal = 0;
+    if (yVal < minInkCutoff) yVal = 0;
+    if (kOut < minInkCutoff * 0.7) kOut = 0;
+
+    // Invert to grayscale luminance plate expected by generateEngraving (255=white, 0=full ink)
+    Y[i] = Math.round((1 - yVal) * 255);
+    C[i] = Math.round((1 - cVal) * 255);
+    M[i] = Math.round((1 - mVal) * 255);
+    K[i] = Math.round((1 - kOut) * 255);
+  }
+
+  return { Y, C, M, K };
+}
+
+/**
+ * Feeds all 4 separated CMYK grayscale plates into the existing `generateEngraving` engine
+ * using moiré-free screen angles (Y 0°, C 15°, M 75°, K 45°).
+ */
+export function generateCmykEngraving(pixels, w, h, config, onProgress) {
+  const {
+    cmykMode = 'rosette_dedicated', // 'rosette_dedicated' | 'full_crosshatch'
+    gcr = 0.85,
+    kStart = 0.05,
+    kGamma = 1.12,
+    multipliers = { C: 1.0, M: 1.0, Y: 1.12, K: 0.90 },
+    channelsPerPixel = 4,
+    angleOffsetDeg = 0,
+    ...baseCfg
+  } = config;
+
+  if (onProgress) onProgress(0.05, 'CMYK 分色计算 (GCR)…');
+  const plates = separateRgbToCmyk(pixels, w, h, {
+    channelsPerPixel,
+    gcr,
+    kStart,
+    kGamma,
+    multipliers,
+    whiteClean: baseCfg.whitePoint ?? 0.94
+  });
+
+  const singleAngleMode = cmykMode === 'rosette_dedicated';
+  // In full cross-hatch mode, loosen pitch by ~1.32x so 4 multi-pass plates don't flood paper
+  const platePitchMm = singleAngleMode ? (baseCfg.pitchMm ?? 0.42) : (baseCfg.pitchMm ?? 0.42) * 1.32;
+
+  const channelLayers = [];
+  let totalPaths = 0;
+  let penDownMeters = 0;
+  let penUpMeters = 0;
+  let estSeconds = 0;
+  let meta = null;
+
+  for (let idx = 0; idx < CMYK_CHANNELS.length; idx++) {
+    const ch = CMYK_CHANNELS[idx];
+    if (onProgress) onProgress(0.12 + (idx / 4) * 0.80, `渲染 ${ch.label}…`);
+
+    const chRes = generateEngraving(plates[ch.key], w, h, {
+      ...baseCfg,
+      pitchMm: platePitchMm,
+      baseAngleDeg: ch.angleDeg + angleOffsetDeg,
+      singleAngleMode,
+      whitePoint: 0.96, // separation already cleaned white backdrop
+      blackPoint: 0.02
+    });
+
+    if (!meta) meta = chRes;
+
+    // Flatten internal octaves of one ink pen into a single physical pen layer
+    const mergedPaths = [];
+    for (const l of chRes.layers) {
+      for (let i = 0; i < l.pathsMm.length; i++) mergedPaths.push(l.pathsMm[i]);
+    }
+    channelLayers.push({
+      id: ch.id,
+      key: ch.key,
+      label: ch.label,
+      angleDeg: ch.angleDeg + angleOffsetDeg,
+      stroke: ch.stroke,
+      rgb: ch.rgb,
+      pathsMm: mergedPaths,
+      stats: chRes.stats
+    });
+
+    totalPaths += chRes.stats.totalPaths;
+    penDownMeters += chRes.stats.penDownMeters;
+    penUpMeters += chRes.stats.penUpMeters;
+    estSeconds += chRes.stats.estSeconds;
+  }
+
+  if (onProgress) onProgress(0.98, '合成 CMYK 四色预览…');
+  return {
+    isCmyk: true,
+    cmykMode,
+    layers: channelLayers,
+    plates,
+    useBezier: meta.useBezier,
+    nibMm: meta.nibMm,
+    subjectWidthMm: meta.subjectWidthMm,
+    subjectHeightMm: meta.subjectHeightMm,
+    canvasWidthMm: meta.canvasWidthMm,
+    canvasHeightMm: meta.canvasHeightMm,
+    marginMm: meta.marginMm,
+    stats: {
+      totalPaths,
+      penDownMeters: +penDownMeters.toFixed(2),
+      penUpMeters: +penUpMeters.toFixed(2),
+      estSeconds
+    }
+  };
+}
+
+/**
+ * Generates registration corner crosshairs (套准十字线) so 4 separate CMYK pen plots align perfectly.
+ */
+function buildRegistrationMarksSvg(canvasWidthMm, canvasHeightMm, marginMm) {
+  const r = Math.min(3.0, Math.max(1.8, marginMm * 0.45));
+  const o = Math.max(2.0, marginMm * 0.5);
+  const corners = [
+    [o, o],
+    [canvasWidthMm - o, o],
+    [o, canvasHeightMm - o],
+    [canvasWidthMm - o, canvasHeightMm - o]
+  ];
+  const lines = [
+    `  <g id="layer-0-registration" inkscape:groupmode="layer" inkscape:label="0 - Registration Marks (套准线)" fill="none" stroke="#888888" stroke-width="0.15" stroke-linecap="round">`
+  ];
+  for (const [cx, cy] of corners) {
+    lines.push(`    <path d="M${(cx - r).toFixed(2)},${cy.toFixed(2)}L${(cx + r).toFixed(2)},${cy.toFixed(2)}"/>`);
+    lines.push(`    <path d="M${cx.toFixed(2)},${(cy - r).toFixed(2)}L${cx.toFixed(2)},${(cy + r).toFixed(2)}"/>`);
+  }
+  lines.push(`  </g>`);
+  return lines.join('\n');
+}
+
+/**
+ * Builds either a combined 4-layer CMYK Inkscape SVG or a single-channel SVG (`channelKey: 'Y'|'C'|'M'|'K'`).
+ */
+export function buildCmykInkscapeSvg(cmykResult, opts = {}) {
+  const { visibleLayerIds = null, channelKey = null, includeRegistration = true } = opts;
+  const { layers, useBezier, nibMm, canvasWidthMm, canvasHeightMm, marginMm } = cmykResult;
+  const parts = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${canvasWidthMm.toFixed(2)}mm" height="${canvasHeightMm.toFixed(2)}mm" viewBox="0 0 ${canvasWidthMm.toFixed(2)} ${canvasHeightMm.toFixed(2)}">`
+  ];
+  if (includeRegistration && marginMm >= 3) {
+    parts.push(buildRegistrationMarksSvg(canvasWidthMm, canvasHeightMm, marginMm));
+  }
+  for (const layer of layers) {
+    if (channelKey && layer.key !== channelKey) continue;
+    if (visibleLayerIds && !visibleLayerIds.has(layer.id)) continue;
+    if (!layer.pathsMm.length) continue;
+    parts.push(
+      `  <g id="${layer.id}" inkscape:groupmode="layer" inkscape:label="${layer.label}" fill="none" stroke="${layer.stroke}" stroke-width="${nibMm.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
     );
     for (let i = 0; i < layer.pathsMm.length; i++) {
       parts.push(`    <path d="${polylineToSvgPathD(layer.pathsMm[i], useBezier)}"/>`);

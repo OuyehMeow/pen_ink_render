@@ -11,9 +11,10 @@
   <header class="topbar">
     <div class="brand">
       <h1>Engraving Plotter Studio</h1>
-      <span class="version-tag">v0.1.0 · Inkscape / vpype SVG</span>
+      <span class="version-tag">v0.2.0 · Mono &amp; CMYK Inkscape SVG</span>
     </div>
     <div class="topbar-actions">
+      <button id="btnSampleColor" class="btn btn-sm" type="button">内置彩色样本</button>
       <button id="btnSampleSphere" class="btn btn-sm" type="button">内置球体样本</button>
       <button id="btnSampleRelief" class="btn btn-sm" type="button">内置浮雕样本</button>
       <button id="btnDownloadTop" class="btn btn-primary" type="button">导出 Inkscape SVG</button>
@@ -98,9 +99,46 @@
         </label>
       </section>
 
-      <!-- 2. Four Packaged Workflows -->
+      <!-- 2. Color Separation Mode & Workflows -->
       <section class="section">
-        <h2 class="section-title"><span>2. 选择雕刻工艺（无 Swell 单线）</span></h2>
+        <h2 class="section-title"><span>2. 色彩模式与雕刻工艺</span></h2>
+        <div class="mode-toggle" role="group" aria-label="色彩拆色模式">
+          <button id="btnModeMono" class="active" type="button">单色黑白雕刻</button>
+          <button id="btnModeCmyk" type="button">CMYK 四色拆色</button>
+        </div>
+
+        <div id="cmykPanel" class="cmyk-panel hidden">
+          <div class="field">
+            <div class="field-head">
+              <label>网角策略（防龟纹：Y 0° · C 15° · M 75° · K 45°）</label>
+            </div>
+            <div class="chip-row">
+              <button class="btn-chip cmyk-mode-chip active" data-cmode="rosette_dedicated" type="button">专用网角玫瑰纹（推荐）</button>
+              <button class="btn-chip cmyk-mode-chip" data-cmode="full_crosshatch" type="button">全通道交叉排线</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="rangeGcr">黑版置换强度 (GCR，减少三色叠泥)</label>
+              <span id="valGcr" class="field-val">85%</span>
+            </div>
+            <input id="rangeGcr" type="range" min="0" max="100" step="5" value="85" />
+          </div>
+
+          <div class="cmyk-mult-grid" aria-label="四色通道墨量系数">
+            <label class="num-field"><span>Y 系数</span><input id="multY" type="number" step="0.05" min="0.2" max="1.6" value="1.12" /></label>
+            <label class="num-field"><span>C 系数</span><input id="multC" type="number" step="0.05" min="0.2" max="1.6" value="1.00" /></label>
+            <label class="num-field"><span>M 系数</span><input id="multM" type="number" step="0.05" min="0.2" max="1.6" value="1.00" /></label>
+            <label class="num-field"><span>K 系数</span><input id="multK" type="number" step="0.05" min="0.2" max="1.6" value="0.90" /></label>
+          </div>
+
+          <label class="toggle-inline" style="padding:0;">
+            <input id="chkRegMarks" type="checkbox" checked />
+            <span>导出四角套准十字线（分色换笔对齐用）</span>
+          </label>
+        </div>
+
         <div id="workflowList" class="workflow-list" role="radiogroup" aria-label="雕刻工艺方案"></div>
       </section>
 
@@ -224,6 +262,7 @@
         <h2 class="section-title"><span>5. 导出 SVG 与 vpype 联用</span></h2>
         <div class="export-actions">
           <button id="btnDownloadSvg" class="btn btn-primary" type="button">下载 Inkscape 分层 SVG</button>
+          <button id="btnDownloadSplit4" class="btn" type="button" style="display:none;">分别导出 4 份通道 SVG (Y / C / M / K)</button>
           <button id="btnSaveServer" class="btn" type="button" style="display:none;">保存 SVG 到 NAS / 本地目录</button>
           <button id="btnCopyVpype" class="btn btn-sm" type="button">复制推荐 vpype 预处理命令</button>
         </div>

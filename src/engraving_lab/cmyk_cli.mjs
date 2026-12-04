@@ -102,8 +102,8 @@ const cfg = JSON.parse(cfgJson);
 
 const res = generateCmykEngraving(rawRgb, w, h, { ...cfg, channelsPerPixel: 3 });
 
-// Write combined Inkscape 4-color SVG
-const combinedSvg = buildCmykInkscapeSvg(res, { includeRegistration: true });
+// Write combined Inkscape 4-color SVG (clean Layer 1=Y, 2=C, 3=M, 4=K, zero manual alignment needed)
+const combinedSvg = buildCmykInkscapeSvg(res, { includeRegistration: false });
 fs.writeFileSync(path.join(outDir, `${jobName}_combined.svg`), combinedSvg, 'utf8');
 
 // Optionally write 4 individual per-channel SVGs & individual plate previews

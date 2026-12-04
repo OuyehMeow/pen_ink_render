@@ -810,7 +810,7 @@ function buildRegistrationMarksSvg(canvasWidthMm, canvasHeightMm, marginMm) {
     [canvasWidthMm - o, canvasHeightMm - o]
   ];
   const lines = [
-    `  <g id="layer-0-registration" inkscape:groupmode="layer" inkscape:label="0 - Registration Marks (套准线)" fill="none" stroke="#888888" stroke-width="0.15" stroke-linecap="round">`
+    `  <g id="layer-reg-marks" inkscape:groupmode="layer" inkscape:label="% Registration Marks (套准参考-不绘制)" fill="none" stroke="#888888" stroke-width="0.15" stroke-linecap="round">`
   ];
   for (const [cx, cy] of corners) {
     lines.push(`    <path d="M${(cx - r).toFixed(2)},${cy.toFixed(2)}L${(cx + r).toFixed(2)},${cy.toFixed(2)}"/>`);
@@ -821,18 +821,17 @@ function buildRegistrationMarksSvg(canvasWidthMm, canvasHeightMm, marginMm) {
 }
 
 /**
- * Builds either a combined 4-layer CMYK Inkscape SVG or a single-channel SVG (`channelKey: 'Y'|'C'|'M'|'K'`).
+ * Builds either a combined 4-layer CMYK Inkscape SVG (default, zero manual alignment needed:
+ * Layer 1=Y, 2=C, 3=M, 4=K for Inkscape / AxiDraw / vpype ldelete --keep 1..4)
+ * or a single-channel SVG (`channelKey: 'Y'|'C'|'M'|'K'`).
  */
 export function buildCmykInkscapeSvg(cmykResult, opts = {}) {
-  const { visibleLayerIds = null, channelKey = null, includeRegistration = true } = opts;
+  const { visibleLayerIds = null, channelKey = null, includeRegistration = false } = opts;
   const { layers, useBezier, nibMm, canvasWidthMm, canvasHeightMm, marginMm } = cmykResult;
   const parts = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${canvasWidthMm.toFixed(2)}mm" height="${canvasHeightMm.toFixed(2)}mm" viewBox="0 0 ${canvasWidthMm.toFixed(2)} ${canvasHeightMm.toFixed(2)}">`
   ];
-  if (includeRegistration && marginMm >= 3) {
-    parts.push(buildRegistrationMarksSvg(canvasWidthMm, canvasHeightMm, marginMm));
-  }
   for (const layer of layers) {
     if (channelKey && layer.key !== channelKey) continue;
     if (visibleLayerIds && !visibleLayerIds.has(layer.id)) continue;
@@ -844,6 +843,12 @@ export function buildCmykInkscapeSvg(cmykResult, opts = {}) {
       parts.push(`    <path d="${polylineToSvgPathD(layer.pathsMm[i], useBezier)}"/>`);
     }
     parts.push(`  </g>`);
+  }
+  // Place optional registration marks AFTER layers 1..4 with leading '%' so:
+  // (1) vpype layer IDs 1, 2, 3, 4 map strictly to Y, C, M, K;
+  // (2) AxiDraw automatically skips '%'-prefixed reference layers.
+  if (includeRegistration && marginMm >= 3) {
+    parts.push(buildRegistrationMarksSvg(canvasWidthMm, canvasHeightMm, marginMm));
   }
   parts.push(`</svg>`);
   return parts.join('\n');

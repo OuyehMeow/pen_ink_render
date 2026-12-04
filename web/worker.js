@@ -30,7 +30,7 @@ self.onmessage = (e) => {
         ? buildCmykInkscapeSvg(result, {
             visibleLayerIds: visibleIds ? new Set(visibleIds) : null,
             channelKey: channelKey || null,
-            includeRegistration: includeRegistration !== false
+            includeRegistration: Boolean(includeRegistration)
           })
         : buildInkscapeSvg(result, visibleIds ? new Set(visibleIds) : null);
       self.postMessage({ type: 'svg_ready', jobId, svg, channelKey: channelKey || null });

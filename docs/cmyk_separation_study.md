@@ -41,16 +41,40 @@ python3 src/engraving_lab/run_cmyk_study.py \
   --width-mm 110
 ```
 
-## 4. Inkscape + `vpype` 绘图仪实操要点
+## 4. 单文件合一 4 层 SVG 免校准实操（Inkscape / AxiDraw / PaxieBot）
 
-1. 优先选用透明水性染料墨水笔（如 Stabilo Point 88 `#44 黄 / #57 青 / #56 品红` + Sakura Micron 005/01 黑，或钢笔灌装 CMYK 透明墨水），配合 `250–300g` 光滑白卡纸。
-2. 绘图仪中务必**严格按 `Y → C → M → K` 顺序逐层绘制**，每次换笔用垫片校准笔尖高度，全过程保持纸张固定不移位。
-3. 使用 `vpype` 优化路径时务必加上 `--layer-label "%_name%"` 以保留四色图层名称：
+**默认导出即为合并后的单一 4 层 Inkscape SVG**（共享同一个毫米级 `viewBox` 与左上角 `(0, 0)` 原点，**无需后期对齐校准位置**）。四色图层按物理落笔顺序精确排布为：
+- **图层 `1`**：`1 - Yellow (Y · 0°)`
+- **图层 `2`**：`2 - Cyan (C · 15°)`
+- **图层 `3`**：`3 - Magenta (M · 75°)`
+- **图层 `4`**：`4 - Black (K · 45°)`
 
-```bash
-vpype read "artwork_cmyk.svg" \
-  filter --min-length 0.25mm \
-  linemerge -t 0.25mm \
-  linesort \
-  write --layer-label "%_name%" "plot_artwork_cmyk.svg"
+*(若手动勾选附加四角套准参考线，它会带 `%` 前缀排在图层 4 之后：`% Registration Marks`，不会顶掉 `vpype` 的 1–4 层序号，且 AxiDraw 会自动跳过带 `%` 的参考层。)*
+
+### 方式 A：Inkscape 图形界面（AxiDraw 插件）
+1. 直接在 Inkscape 中打开合一 SVG，纸张用美纹纸胶带固定后**全程不动纸**。
+2. 在 AxiDraw Control 切换到 **Layers** 标签页，依次只绘制图层 `1`（黄）→ 换青笔画 `2` → 换品红笔画 `3` → 换黑笔画 `4`。
+
+### 方式 B：AxiDraw CLI（`vpype` + `axicli`）
+```bat
+:: 一次优化整份合一 SVG 并保留 4 个图层
+vpype read "artwork_cmyk.svg" -I C:\plotter\prep.vpy write --layer-label "%_name%" C:\plotter\ready_cmyk.svg
+
+:: 按 Y -> C -> M -> K 依次换笔绘制（免重新定位）
+axicli -f C:\plotter\axidraw_conf.py -m layers --layer 1 C:\plotter\ready_cmyk.svg
+axicli -f C:\plotter\axidraw_conf.py -m layers --layer 2 C:\plotter\ready_cmyk.svg
+axicli -f C:\plotter\axidraw_conf.py -m layers --layer 3 C:\plotter\ready_cmyk.svg
+axicli -f C:\plotter\axidraw_conf.py -m layers --layer 4 C:\plotter\ready_cmyk.svg
 ```
+
+### 方式 C：PaxieBot（`vpype ldelete --keep 1..4` + `paxiecli`）
+```bat
+:: 图层 1 (黄)：含 G92 归零
+vpype read "artwork_cmyk.svg" ldelete --keep 1 -I C:\plotter\prep.vpy gwrite -p paxiebot C:\plotter\cmyk_1_Y.gcode
+:: 图层 2/3/4 (青/品红/黑)：使用 paxiebot_layer（不含 G92，严格沿用图层 1 原点免校准）
+vpype read "artwork_cmyk.svg" ldelete --keep 2 -I C:\plotter\prep.vpy gwrite -p paxiebot_layer C:\plotter\cmyk_2_C.gcode
+vpype read "artwork_cmyk.svg" ldelete --keep 3 -I C:\plotter\prep.vpy gwrite -p paxiebot_layer C:\plotter\cmyk_3_M.gcode
+vpype read "artwork_cmyk.svg" ldelete --keep 4 -I C:\plotter\prep.vpy gwrite -p paxiebot_layer C:\plotter\cmyk_4_K.gcode
+```
+
+*(选笔建议：优先用透明水性染料针管笔，如 Stabilo Point 88 `#44 黄 / #57 青 / #56 品红` + Sakura Micron 005/01 黑，配 `250–300g` 光滑白卡纸。)*

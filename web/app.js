@@ -14,7 +14,7 @@ const state = {
   cmykMode: 'rosette_dedicated', // 'rosette_dedicated' | 'full_crosshatch'
   gcr: 0.85,
   multipliers: { Y: 1.12, C: 1.0, M: 1.0, K: 0.90 },
-  includeRegistration: true,
+  includeRegistration: false,
 
   preset: '03_fine_wavy_banknote',
   unit: 'in',
@@ -629,7 +629,7 @@ function syncColorModeUi() {
   document.getElementById('cmykPanel').classList.toggle('hidden', !isCmyk);
   document.getElementById('btnDownloadSplit4').style.display = isCmyk ? 'inline-flex' : 'none';
   document.getElementById('btnDownloadSvg').textContent = isCmyk
-    ? '下载 4 色分层 Inkscape SVG（含套准线）'
+    ? '下载合一 4 层 Inkscape SVG（免校准）'
     : '下载 Inkscape 分层 SVG';
 }
 
